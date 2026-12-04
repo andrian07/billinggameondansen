@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_endpoints.dart';
+import '../../../core/startup_log.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/customer_time_history_entry.dart';
 import '../../../models/pool_table.dart';
@@ -331,10 +332,22 @@ class BillingRepository {
 
       var data = response.data;
       if (data is String) {
+        final raw = data;
         try {
-          data = jsonDecode(data);
+          data = jsonDecode(raw);
         } catch (_) {
-          throw const BillingRepositoryException("Format respons tidak valid.");
+          // Backend (mode development) bisa mencetak warning/error PHP sebelum
+          // JSON-nya. Tampilkan potongan teks mentahnya supaya penyebabnya
+          // kelihatan, dan catat lengkap ke startup_log.txt.
+          StartupLog.write('Respons non-JSON dari $url: $raw');
+          final snippet = raw
+              .replaceAll(RegExp(r'<[^>]*>'), ' ')
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim();
+          throw BillingRepositoryException(
+            "Format respons tidak valid. Backend membalas: "
+            "${snippet.length > 300 ? '${snippet.substring(0, 300)}...' : snippet}",
+          );
         }
       }
       if (data is! Map<String, dynamic>) {
